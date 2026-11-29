@@ -140,10 +140,11 @@ local mod = ESF:Module("Bag Options")   -- defined in ReagentBag.lua
 ESF:Checkbox({
     key = "newItemsBottom", label = "New Items at the Bottom", default = false,
     tooltip = "New items go into your last bag first, and the slots inside every bag are shown in reverse, so new items appear at the bottom.",
-    onChange = function(on)
-        on = on and mod:IsOn()
-        -- at login only switch the game setting on; an unchecked box leaves it as it is
-        if on or loaded then SetInsert(on) end
+    onChange = function(value)
+        local on = value and mod:IsOn()
+        -- The game saves this setting itself, so it has to be switched off again when the
+        -- module is off. At login an unticked box leaves it as it is.
+        if value or loaded then SetInsert(on) end
         enabled = on
         ArrangeAll()
         loaded = true
