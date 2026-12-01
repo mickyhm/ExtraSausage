@@ -224,10 +224,12 @@ end
 -- Pet keybinds toggle autocast
 ----------------------------------------------------------------------
 -- The keys bound to Blizzard's pet action slots are overridden with our own
--- secure buttons that run /petautocasttoggle, for the abilities the player
--- picked. Abilities are stored by name, so all ranks and every pet with that
--- ability count. Clicking the pet button still casts. Bindings can't change
--- in combat, so changes wait until it ends.
+-- secure buttons that run /petautocasttoggle for the picked abilities. The
+-- macro names the exact rank on the bar, "Growl(Rank 5)": with the plain name
+-- the game may pick another rank, and toggle nothing on the bar. Abilities are
+-- stored by name, so all ranks and every pet with that ability count. Clicking
+-- the pet button still casts. Bindings can't change in combat, so changes wait
+-- until it ends.
 local NUM_PET_SLOTS = NUM_PET_ACTION_SLOTS or 10
 local SELECTED = "miscPetToggleAbilities"   -- name -> true
 local SEEN = "miscPetSeenAbilities"         -- name -> icon, autocast abilities of every pet so far
@@ -256,6 +258,13 @@ for i = 1, NUM_PET_SLOTS do
     petButtons[i] = b
 end
 
+-- "Growl(Rank 5)", or just the name for spells without ranks.
+local function SpellWithRank(name, spellID)
+    local rank = spellID and C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spellID)
+    if rank and rank ~= "" then return name .. "(" .. rank .. ")" end
+    return name
+end
+
 local petApplied = ""   -- what was bound last; UPDATE_BINDINGS also fires for our own overrides
 local petPending = false
 
@@ -270,11 +279,12 @@ local function UpdatePetBindings()
     if ESFDB and mod:IsOn() then
         local selected = CharList(SELECTED)
         for i = 1, NUM_PET_SLOTS do
-            local name, _, isToken, _, autoCastAllowed = GetPetActionInfo(i)
+            local name, _, isToken, _, autoCastAllowed, _, spellID = GetPetActionInfo(i)
             if name and not isToken and autoCastAllowed and selected[name] then
+                local spell = SpellWithRank(name, spellID)
                 for _, key in ipairs({ GetBindingKey("BONUSACTIONBUTTON" .. i) }) do
-                    table.insert(wanted, { slot = i, key = key, name = name })
-                    table.insert(parts, key .. "=" .. name)
+                    table.insert(wanted, { slot = i, key = key, spell = spell })
+                    table.insert(parts, key .. "=" .. spell)
                 end
             end
         end
@@ -286,7 +296,7 @@ local function UpdatePetBindings()
     ClearOverrideBindings(petOwner)
     for _, w in ipairs(wanted) do
         local b = petButtons[w.slot]
-        b:SetAttribute("macrotext", "/petautocasttoggle " .. w.name)
+        b:SetAttribute("macrotext", "/petautocasttoggle " .. w.spell)
         SetOverrideBindingClick(petOwner, true, w.key, b:GetName())
     end
 end
