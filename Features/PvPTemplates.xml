@@ -1,0 +1,111 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<Button name="ESF_PvPCategoryTemplate" inherits="ListHeaderVisualTemplate, ListHeaderCodeTemplate" virtual="true">
+		<Size y="25"/>
+	</Button>
+
+	<Button name="ESF_PvPOpponentTemplate" registerForClicks="LeftButtonUp" virtual="true">
+		<Size y="20"/>
+		<Layers>
+			<Layer level="OVERLAY" textureSubLevel="1">
+				<!-- fixed columns: plain number, then the bracket number -->
+				<FontString parentKey="DeathsOther" inherits="GameFontHighlight_NoShadow" justifyH="LEFT">
+					<Size x="24" y="12"/>
+					<Anchors>
+						<Anchor point="RIGHT" x="-4" y="0"/>
+					</Anchors>
+					<Color r="0.55" g="0.51" b="0.44"/>
+				</FontString>
+				<FontString parentKey="Deaths" inherits="GameFontHighlight_NoShadow" justifyH="CENTER">
+					<Size x="20" y="12"/>
+					<Anchors>
+						<Anchor point="RIGHT" relativeKey="$parent.DeathsOther" relativePoint="LEFT" x="-3" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="KillsOther" inherits="GameFontHighlight_NoShadow" justifyH="LEFT">
+					<Size x="24" y="12"/>
+					<Anchors>
+						<Anchor point="RIGHT" relativeKey="$parent.Deaths" relativePoint="LEFT" x="-2" y="0"/>
+					</Anchors>
+					<Color r="0.55" g="0.51" b="0.44"/>
+				</FontString>
+				<FontString parentKey="Kills" inherits="GameFontHighlight_NoShadow" justifyH="CENTER">
+					<Size x="20" y="12"/>
+					<Anchors>
+						<Anchor point="RIGHT" relativeKey="$parent.KillsOther" relativePoint="LEFT" x="-3" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Label" inherits="GameFontHighlight_NoShadow" justifyH="LEFT" wordwrap="false">
+					<Size y="12"/>
+					<Anchors>
+						<Anchor point="LEFT" x="21" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Kills" relativePoint="LEFT" x="-4" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+			<Layer level="OVERLAY" textureSubLevel="2">
+				<Texture parentKey="SelectedOverlay" atlas="Professions_Recipe_Active" useAtlasSize="true" hidden="true">
+					<Anchors>
+						<Anchor point="CENTER" x="0" y="-1"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="HighlightOverlay" atlas="Professions_Recipe_Hover" useAtlasSize="true" alpha="0.5">
+					<Anchors>
+						<Anchor point="CENTER" x="0" y="-1"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Button>
+
+	<!-- Encounter: a header bar like the currency list, details float below it -->
+	<Frame name="ESF_PvPEncounterTemplate" virtual="true">
+		<Frames>
+			<Button parentKey="Header" registerForClicks="LeftButtonUp">
+				<Size y="26"/>
+				<Anchors>
+					<Anchor point="TOPLEFT"/>
+					<Anchor point="TOPRIGHT"/>
+				</Anchors>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture atlas="common-button-list-collapseExpand" setAllPoints="true"/>
+					</Layer>
+					<Layer level="HIGHLIGHT">
+						<Texture atlas="common-button-list-collapseExpand" alphaMode="ADD" alpha="0.3" setAllPoints="true"/>
+					</Layer>
+					<Layer level="BORDER">
+						<Texture parentKey="StateIcon" useAtlasSize="true">
+							<Anchors>
+								<Anchor point="RIGHT" x="-8" y="-1"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+					<Layer level="OVERLAY">
+						<FontString parentKey="Outcome" inherits="GameFontNormalLeft">
+							<Size x="48" y="15"/>
+							<Anchors>
+								<Anchor point="LEFT" x="10"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="Time" inherits="GameFontHighlight" justifyH="RIGHT">
+							<Size y="15"/>
+							<Anchors>
+								<Anchor point="RIGHT" relativeKey="$parent.StateIcon" relativePoint="LEFT" x="-8" y="1"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="Zone" inherits="GameFontHighlightLeft" wordwrap="false">
+							<Size y="15"/>
+							<Anchors>
+								<Anchor point="LEFT" relativeKey="$parent.Outcome" relativePoint="RIGHT" x="4" y="0"/>
+								<Anchor point="RIGHT" relativeKey="$parent.Time" relativePoint="LEFT" x="-8" y="0"/>
+							</Anchors>
+							<Color r="0.75" g="0.75" b="0.75"/>
+						</FontString>
+					</Layer>
+				</Layers>
+			</Button>
+		</Frames>
+	</Frame>
+</Ui>

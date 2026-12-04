@@ -783,6 +783,40 @@ ESF.commands = {}
 
 BINDING_CATEGORY_EXTRASAUSAGE = "ExtraSausage"   -- own section in the keybindings (Bindings.xml)
 
+-- Opens the keybindings with our section expanded and scrolled to the middle of the list.
+local function FindBindingSection(scrollBox)
+    return scrollBox:FindElementDataByPredicate(function(elementData)
+        local data = securecallfunction(rawget, elementData, "data")
+        return type(data) == "table" and securecallfunction(rawget, data, "name") == BINDING_CATEGORY_EXTRASAUSAGE
+    end)
+end
+
+function ESF:OpenKeybindings()
+    local id = Settings.KEYBINDINGS_CATEGORY_ID
+    if not id then return end
+    Settings.OpenToCategory(id, BINDING_CATEGORY_EXTRASAUSAGE)
+    local tries = 0
+    local function Expand()
+        tries = tries + 1
+        local list = SettingsPanel and SettingsPanel:IsShown() and SettingsPanel:GetSettingsList()
+        local scrollBox = list and list.ScrollBox
+        local elementData = scrollBox and FindBindingSection(scrollBox)
+        local section = elementData and scrollBox:FindFrame(elementData)
+        if not section then
+            if tries < 20 then C_Timer.After(0.05, Expand) end
+            return
+        end
+        local data = securecallfunction(rawget, elementData, "data")
+        if not securecallfunction(rawget, data, "expanded") and section.Button then
+            section.Button:Click()
+        end
+        C_Timer.After(0, function()
+            scrollBox:ScrollToElementData(elementData, ScrollBoxConstants.AlignCenter)
+        end)
+    end
+    C_Timer.After(0, Expand)
+end
+
 SLASH_EXTRASAUSAGE1 = "/es"
 SlashCmdList.EXTRASAUSAGE = function(msg)
     local cmd, rest = strmatch(msg or "", "^%s*(%S+)%s*(.-)%s*$")

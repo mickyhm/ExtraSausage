@@ -888,7 +888,7 @@ ESF:Custom({
         btn:SetSize(200, 22)
         btn:SetPoint("LEFT", row, "CENTER", -80, 0)
         btn:SetScript("OnClick", function()
-            if Settings.KEYBINDINGS_CATEGORY_ID then Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID) end
+            ESF:OpenKeybindings()
         end)
         return btn
     end,

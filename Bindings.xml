@@ -2,4 +2,7 @@
 	<Binding name="EXTRASAUSAGE_HIDECHAT" category="BINDING_CATEGORY_EXTRASAUSAGE">
 		ExtraSausage_ToggleHideChat()
 	</Binding>
+	<Binding name="EXTRASAUSAGE_PVPWINDOW" category="BINDING_CATEGORY_EXTRASAUSAGE">
+		ExtraSausage_TogglePvPWindow()
+	</Binding>
 </Bindings>

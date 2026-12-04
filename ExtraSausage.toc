@@ -20,4 +20,7 @@ Features\DamageMeter.lua
 Features\RangeFinder.lua
 Features\ReagentBag.lua
 Features\BagOrder.lua
+Features\PvPTemplates.xml
+Features\PvP.lua
+Features\PvPWindow.lua
 Features\Misc.lua
