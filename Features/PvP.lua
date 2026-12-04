@@ -980,19 +980,25 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "UNIT_TARGET" then
         if InOpenWorld() then OnUnitTarget((...)) end
     elseif event == "UNIT_HEALTH" then
+        if not InOpenWorld() then return end
         local unit = ...
         if UnitIsPlayer(unit) and not UnitIsFriend("player", unit) and Plain(UnitIsDeadOrGhost(unit)) == true then
             Remember(unit)
             CheckDeaths()
         end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
-        Remember((...))
+        if InOpenWorld() then Remember((...)) end
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
-        Remember("mouseover")
+        if InOpenWorld() then Remember("mouseover") end
     elseif event == "PLAYER_TARGET_CHANGED" then
+        -- nothing is recorded in instances, so their units are never looked at
+        if not InOpenWorld() then
+            targetGUID, targetName, lostGUID = nil, nil, nil
+            return
+        end
         Remember("target")
         NoteTarget()
-        if InOpenWorld() then OnUnitTarget("target") end
+        OnUnitTarget("target")
     elseif event == "DUEL_REQUESTED" or event == "DUEL_INBOUNDS" then
         DuelStarted()
     elseif event == "DUEL_FINISHED" then
@@ -1021,6 +1027,117 @@ function ExtraSausage_TogglePvPWindow()
     if Enabled() and PvP.ToggleWindow then PvP:ToggleWindow() end
 end
 
+----------------------------------------------------------------------
+-- Minimap button: dark grey circle with a green "P", like Hide Damage Meter's "D"
+----------------------------------------------------------------------
+local MINIMAP_ANGLE = 200   -- degrees, left side, a bit above Hide Damage Meter's default spot
+
+local minimapSpec
+local minimapButton = CreateFrame("Button", "ESF_PvPMinimapButton", Minimap)   -- MinimapButtonButton collects it by name
+minimapButton:SetSize(31, 31)
+minimapButton:SetFrameStrata("MEDIUM")
+minimapButton:SetFrameLevel(8)
+minimapButton:RegisterForClicks("LeftButtonUp")
+minimapButton:RegisterForDrag("LeftButton")
+minimapButton:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+minimapButton:Hide()
+
+do
+    local b = minimapButton
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetSize(20, 20)
+    bg:SetPoint("CENTER", 0, 1)
+    bg:SetColorTexture(0.11, 0.11, 0.12)
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(bg)
+    bg:AddMaskTexture(mask)
+
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetSize(50, 50)
+    border:SetPoint("TOPLEFT")
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+
+    local text = b:CreateFontString(nil, "ARTWORK")
+    text:SetFont("Fonts\\FRIZQT__.TTF", 14, "")
+    text:SetPoint("CENTER", 1.5, 0)   -- a P's bowl pulls it up and left, so it sits a bit lower right than the D
+    text:SetText("P")
+    local g = GREEN_FONT_COLOR
+    text:SetTextColor(g and g.r or 0.1, g and g.g or 1, g and g.b or 0.1)
+    text:SetShadowColor(0, 0, 0, 0.9)
+    text:SetShadowOffset(1, -1)
+
+    b:SetScript("OnMouseDown", function() text:SetPoint("CENTER", 2.5, -1) end)
+    b:SetScript("OnMouseUp", function() text:SetPoint("CENTER", 1.5, 0) end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("PvP (Beta)")
+        GameTooltip:AddLine("Click to open or close the window", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- Drag to move it along the minimap border. Once MinimapButtonButton has
+-- collected it, MBB owns the position and dragging is off.
+local function OnMinimap()
+    return minimapButton:GetParent() == Minimap
+end
+
+local function PlaceAt(deg)
+    local a = math.rad(deg)
+    local r = Minimap:GetWidth() / 2 + 5
+    minimapButton:ClearAllPoints()
+    minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+local function CursorAngle()
+    local mx, my = Minimap:GetCenter()
+    local scale = Minimap:GetEffectiveScale()
+    local cx, cy = GetCursorPosition()
+    return math.deg(math.atan2(cy / scale - my, cx / scale - mx)) % 360
+end
+
+local dragged = false
+minimapButton:HookScript("OnMouseDown", function() dragged = false end)
+minimapButton:SetScript("OnDragStart", function(self)
+    if not OnMinimap() then return end
+    dragged = true
+    GameTooltip:Hide()
+    self:SetScript("OnUpdate", function() PlaceAt(CursorAngle()) end)
+end)
+minimapButton:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
+    if not OnMinimap() then return end
+    ESFDB.pvpMinimapAngle = CursorAngle()
+    PlaceAt(ESFDB.pvpMinimapAngle)
+end)
+minimapButton:SetScript("OnClick", function()
+    if dragged then dragged = false return end   -- a drag must not also toggle the window
+    ExtraSausage_TogglePvPWindow()
+end)
+
+-- Show/Hide, not SetShown: MinimapButtonButton hooks Show and Hide to update its layout.
+local placed = false
+local function UpdateMinimapButton()
+    if Enabled() and minimapSpec and ESF:Get(minimapSpec) then
+        if not placed and OnMinimap() then
+            PlaceAt(ESFDB and ESFDB.pvpMinimapAngle or MINIMAP_ANGLE)
+            placed = true
+        end
+        minimapButton:Show()
+    else
+        minimapButton:Hide()
+    end
+end
+
+minimapSpec = ESF:Checkbox({
+    key = "pvpMinimapButton", label = "Minimap Button", default = true, parent = mod,
+    tooltip = "A button on the minimap that opens or closes the PvP window.",
+    onChange = UpdateMinimapButton,
+})
+
+-- the keybind always comes last on the sub-page
 ESF:Custom({
     label = "Keybind", parent = mod,
     tooltip = "A key that opens or closes the PvP window. Click to open the keybindings (AddOns, ExtraSausage).",
