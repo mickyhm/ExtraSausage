@@ -26,6 +26,8 @@ local SETTINGS = {
     { key = "parry",             group = "Defenses",         label = "Parry Chance" },
     { key = "blockChance",       group = "Defenses",         label = "Block Chance" },
     { key = "blockValue",        group = "Defenses",         label = "Block Value" },
+    { key = "conditional",       group = "Conditions",       label = "Conditional Effects",
+      tooltip = "Stats with an area bonus, e.g. tripled in Forest and Grassland areas. Unchecked, these lines stay as written on the item." },
 }
 
 ----------------------------------------------------------------------
@@ -53,10 +55,13 @@ for i, s in ipairs(STATS) do
     statByKey[s.key] = s
 end
 
-local SCHOOLS = { Arcane = true, Fire = true, Frost = true, Holy = true, Nature = true, Shadow = true }
+-- lower case name -> display name
+local SCHOOLS = { arcane = "Arcane", fire = "Fire", frost = "Frost", holy = "Holy", nature = "Nature", shadow = "Shadow" }
 
 -- Effect text (without "Equip: " / "(n) Set: ") -> list of { stat, value [, school] }.
--- Anchored templates; only wording known from the English client is listed here.
+-- Anchored templates; only wording known from the English client is listed here. Capitalization
+-- differs between items ("critical strike" / "Critical Strike"), so text and patterns are
+-- compared in lower case.
 local RULES = {
     { "^%+(%d+) Attack Power%.$", function(v) return { { "attackPower", v } } end },
     { "^%+(%d+) ranged Attack Power%.$", function(v) return { { "rangedAttackPower", v } } end },
@@ -69,12 +74,11 @@ local RULES = {
     { "^Increases damage done by magical spells and effects by up to (%d+)%.$",
         function(v) return { { "spellDamage", v } } end },
     { "^Increases damage done by (%a+) spells and effects by up to (%d+)%.$",
-        function(school, v) if SCHOOLS[school] then return { { "spellDamage", v, school } } end end },
+        function(school, v) if SCHOOLS[school] then return { { "spellDamage", v, SCHOOLS[school] } } end end },
     { "^Increases healing done by spells and effects by up to (%d+)%.$", function(v) return { { "spellHealing", v } } end },
     { "^Improves your chance to hit with spells by (%d+%.?%d*)%%%.$", function(v) return { { "spellHit", v } } end },
     { "^Improves your chance to get a critical strike with spells by (%d+%.?%d*)%%%.$", function(v) return { { "spellCrit", v } } end },
-    -- capitalization differs between items, e.g. "mana per 5 sec." and "Mana per 5 Sec."
-    { "^Restores (%d+) [Mm]ana [Pp]er 5 [Ss]ec%.$", function(v) return { { "mp5", v } } end },
+    { "^Restores (%d+) mana per 5 sec%.$", function(v) return { { "mp5", v } } end },
     { "^Increased Defense %+(%d+)%.$", function(v) return { { "defense", v } } end },
     { "^Increases your chance to dodge an attack by (%d+%.?%d*)%%%.$", function(v) return { { "dodge", v } } end },
     { "^Increases your chance to parry an attack by (%d+%.?%d*)%%%.$", function(v) return { { "parry", v } } end },
@@ -82,8 +86,11 @@ local RULES = {
     { "^Increases the block value of your shield by (%d+)%.$", function(v) return { { "blockValue", v } } end },
 }
 
+for _, r in ipairs(RULES) do r[1] = strlower(r[1]) end
+
 -- Short entries for an effect, or nil if it isn't handled or its checkbox is off.
 local function Parse(body)
+    body = strlower(body)
     for _, r in ipairs(RULES) do
         local a, b = strmatch(body, r[1])
         if a then
@@ -108,6 +115,95 @@ local function SortEntries(entries)
         if a.order ~= b.order then return a.order < b.order end
         return a.index < b.index
     end)
+end
+
+----------------------------------------------------------------------
+-- Conditional effects
+----------------------------------------------------------------------
+-- A stat that always applies plus an extra in some areas. The stat gets a star, and a darker,
+-- indented row below it explains the extra.
+--   "... This effect is tripled in Forest and Grassland areas."
+--   "Restores 3 Mana per 5 sec. Restores an additional 6 Mana per 5 sec in Haunted areas."
+-- Effects that only exist in an area keep their original line.
+local STAR_SIZE = 9
+local STAR_OFFSET_Y = -1       -- negative moves the star down
+local STAR_COLOR = "15:138:0"   -- r:g:b of #0F8A00
+local CONDITION_COLOR = "ff0f8a00"
+local INDENT_PX = 12           -- condition row indent
+local GAP_PX = 2               -- between star and text
+local STAR_PATH = "Interface\\AddOns\\" .. ADDON .. "\\Textures\\Asterisk"
+local STAR = "|T" .. STAR_PATH .. ":" .. STAR_SIZE .. ":" .. STAR_SIZE .. ":0:" .. STAR_OFFSET_Y
+    .. ":64:64:0:64:0:64:" .. STAR_COLOR .. "|t"
+
+-- Empty space of an exact width: a fully transparent corner pixel of the star texture.
+local function Spacer(width)
+    return "|T" .. STAR_PATH .. ":1:" .. width .. ":0:0:64:64:0:1:0:1|t"
+end
+
+local CONDITION_START = Spacer(INDENT_PX) .. STAR .. Spacer(GAP_PX)
+local CONDITION_WRAP = Spacer(INDENT_PX + STAR_SIZE + GAP_PX)   -- lines up with the text above
+
+-- Effect text -> entries, condition text (nil if the effect has no condition we handle).
+local function ParseConditional(body)
+    if not settingOn.conditional then return end
+    local lower = strlower(body)
+
+    local cut = strfind(lower, "%. this effect is %a+ in .+ areas%.$")
+    if cut then
+        local entries = Parse(strsub(body, 1, cut))
+        if not entries then return end
+        local condition = strsub(body, cut + 17)   -- "tripled in Forest and Grassland areas."
+        return entries, strupper(strsub(condition, 1, 1)) .. strsub(condition, 2)
+    end
+
+    local base, extra = strmatch(lower, "^restores (%d+) mana per 5 sec%. restores an additional (%d+) mana per 5 sec in .+ areas%.$")
+    if base then
+        local entries = Parse("Restores " .. base .. " mana per 5 sec.")
+        if not entries then return end
+        local area = strsub(body, strfind(lower, " in [^.]+ areas%.$") + 4)   -- "Haunted areas."
+        return entries, "Additional " .. extra .. " Mana per 5 sec. in " .. area
+    end
+end
+
+-- Stat rows with a star (the condition row is added by WrapCondition).
+local function StarRows(entries, prefix)
+    prefix = prefix or ""
+    local rows = {}
+    for _, e in ipairs(entries) do rows[#rows + 1] = prefix .. e.text .. " " .. STAR end
+    return table.concat(rows, "\n")
+end
+
+local measure
+
+local function TextWidth(fs, text)
+    if not measure then
+        measure = UIParent:CreateFontString(nil, "BACKGROUND")
+        measure:Hide()
+    end
+    local font, size, flags = fs:GetFont()
+    if not font then return 0 end
+    measure:SetFont(font, size, flags)
+    measure:SetText(text)
+    return measure:GetStringWidth()
+end
+
+-- The condition row, broken into lines that fit `width`. Lines after the first are indented to
+-- where the text after the star starts, which the tooltip's own wrapping can't do.
+local function WrapCondition(fs, condition, width)
+    local rows, row = {}, nil
+    local lead = CONDITION_START
+    for word in string.gmatch(condition, "%S+") do
+        local try = row and (row .. " " .. word) or word
+        if row and width and TextWidth(fs, lead .. try) > width then
+            rows[#rows + 1] = lead .. "|c" .. CONDITION_COLOR .. row .. "|r"
+            lead = CONDITION_WRAP
+            row = word
+        else
+            row = try
+        end
+    end
+    rows[#rows + 1] = lead .. "|c" .. CONDITION_COLOR .. (row or "") .. "|r"
+    return table.concat(rows, "\n")
 end
 
 ----------------------------------------------------------------------
@@ -178,6 +274,7 @@ local function OnItemTooltip(tooltip)
     end
 
     local changed = false
+    local pending = {}   -- conditional slots to fit once the tooltip has its width
 
     -- the effect block: the first run of Equip / Use / Chance on hit lines
     local first, last
@@ -191,14 +288,20 @@ local function OnItemTooltip(tooltip)
     end
 
     if first then
-        local shorts, slots, others = {}, 0, {}
+        local shorts, slots, blocks, others = {}, 0, {}, {}
         for i = first, last do
             local l = lines[i]
             local body = strmatch(l.text, "^Equip: (.+)$")
             local entries = body and Parse(body)
+            local condEntries, condition
+            if body and not entries then condEntries, condition = ParseConditional(body) end
             if entries then
                 slots = slots + 1
                 for _, e in ipairs(entries) do shorts[#shorts + 1] = e end
+                l.isShort = true
+            elseif condEntries then
+                SortEntries(condEntries)
+                blocks[#blocks + 1] = { order = condEntries[1].order, head = StarRows(condEntries), condition = condition }
                 l.isShort = true
             else
                 if DEBUG_UNMATCHED and body then ReportUnmatched(l.text) end
@@ -206,8 +309,9 @@ local function OnItemTooltip(tooltip)
             end
         end
 
-        if slots > 0 then
+        if slots > 0 or #blocks > 0 then
             SortEntries(shorts)
+            SortEntries(blocks)
             -- short lines keep the color of the first shortened line (equip green)
             local r, g, b
             for i = first, last do
@@ -227,13 +331,23 @@ local function OnItemTooltip(tooltip)
                     texts[k] = table.concat(rest, "\n")
                 end
             end
-
             local slot = first
-            for k = 1, slots do
+            for _, text in ipairs(texts) do
                 local fs = lines[slot].fs
-                SetLine(tooltip, fs, texts[k])
+                SetLine(tooltip, fs, text)
                 fs:SetTextColor(r, g, b)
-                written[fs] = texts[k]
+                written[fs] = text
+                slot = slot + 1
+            end
+            -- conditional blocks follow, one slot each; the condition row is fitted after the
+            -- tooltip knows its width
+            for _, block in ipairs(blocks) do
+                local fs = lines[slot].fs
+                local text = block.head .. "\n" .. WrapCondition(fs, block.condition)
+                SetLine(tooltip, fs, text)
+                fs:SetTextColor(r, g, b)
+                written[fs] = text
+                pending[#pending + 1] = { fs = fs, head = block.head, condition = block.condition }
                 slot = slot + 1
             end
             for k, l in ipairs(others) do
@@ -252,11 +366,21 @@ local function OnItemTooltip(tooltip)
         if l.text then prefix, body = strmatch(l.text, "^(%(%d+%) Set: )(.+)$") end
         if body then
             local entries = Parse(body)
+            local condEntries, condition
+            if not entries then condEntries, condition = ParseConditional(body) end
+            local text
             if entries then
                 SortEntries(entries)
                 local out = {}
                 for _, e in ipairs(entries) do out[#out + 1] = prefix .. e.text end
-                local text = table.concat(out, "\n")
+                text = table.concat(out, "\n")
+            elseif condEntries then
+                SortEntries(condEntries)
+                local head = StarRows(condEntries, prefix)
+                text = head .. "\n" .. WrapCondition(l.fs, condition)
+                pending[#pending + 1] = { fs = l.fs, head = head, condition = condition }
+            end
+            if text then
                 SetLine(tooltip, l.fs, text)
                 written[l.fs] = text
                 changed = true
@@ -268,6 +392,16 @@ local function OnItemTooltip(tooltip)
 
     -- lines changed size: let the tooltip recalculate width and height
     if changed then tooltip:Show() end
+
+    if #pending > 0 then
+        local inner = tooltip:GetWidth() - 20   -- left + right inset of tooltip lines
+        for _, p in ipairs(pending) do
+            local text = p.head .. "\n" .. WrapCondition(p.fs, p.condition, inner)
+            SetLine(tooltip, p.fs, text)
+            written[p.fs] = text
+        end
+        tooltip:Show()
+    end
 end
 
 if TooltipDataProcessor and Enum.TooltipDataType and Enum.TooltipDataType.Item then
